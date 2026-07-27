@@ -1,11 +1,11 @@
-import { CompanionVariableValues } from '@companion-module/base'
+import { CompanionVariableValues, CompanionVariableDefinition } from '@companion-module/base'
 import { DeviceConfig, InstanceBaseExt } from './config'
 import { ProPresenterStateStore } from './utils'
 
 let variableValuesCache: CompanionVariableValues // Local cache of variable values - used in ResetVariablesFromLocalCache() to return values to variables each time they are re-created.
 
 export function GetVariableDefinitions(propresenterStateStore: ProPresenterStateStore) {
-	const variables = []
+	const variables: CompanionVariableDefinition[] = []
 
 	variables.push({
 		name: 'Machine',
@@ -261,6 +261,27 @@ export function GetVariableDefinitions(propresenterStateStore: ProPresenterState
 			variableId: 'capture_time_custom',
 		}
 	)
+	// Define variables for Messages from cache
+	for (const proMessage of propresenterStateStore.proMessages) {
+		variables.push(
+			{
+				name: `Message '${proMessage.id.name}' (Text)`,
+				variableId: `message_text_${proMessage.varid}`
+			},
+			{
+				name: `Message '${proMessage.id.name}' (Displayed Text)`,
+				variableId: `message_displayed_${proMessage.varid}`
+			},
+			{
+				name: `Message '${proMessage.id.name}' (Active)`,
+				variableId: `message_active_${proMessage.varid}`
+			},
+			{
+				name: `Message '${proMessage.id.name}' (Index)`,
+				variableId: `message_index_${proMessage.varid}`
+			},
+		)
+	}
 	// Get Timer variable definitions from module cache of timers state
 	for (const proTimer of propresenterStateStore.proTimers) {
 		variables.push(

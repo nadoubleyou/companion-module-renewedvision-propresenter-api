@@ -32,6 +32,7 @@ const emptyPropresenterStateStore: ProPresenterStateStore = {
 	},
 	proGroups: [],
 	proTimers: [],
+	proMessages: [],
 	proProps: [],
 	proMacros: [],
 	stageScreensWithLayout: [],
@@ -51,6 +52,7 @@ const emptyPropresenterStateStore: ProPresenterStateStore = {
 		index: -1,
 	},
 	stageMessage: '',
+	systemTime: 0
 }
 
 class ModuleInstance extends InstanceBase<DeviceConfig> {
@@ -526,6 +528,13 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 	// We get the system time sent every second from ProPresenter there is a live/working status connection.
 	// Automatically update the module status to "OK" - but wait 5 seconds to give a bit more time for previous action errors to get user attention
 	systemTimeUpdated = (statusJSONObject: StatusUpdateJSON) => {
+		this.propresenterStateStore.systemTime = statusJSONObject.data  // Used for "System Clock" tokens in messages in case the ProPresenter machine has a different time set.
+		// Update any 'System Clock' message tokens
+		for (const message of this.propresenterStateStore.proMessages) {
+			for (const token of message.tokens) {
+
+			}
+		}
 		if (Date.now() - this.timeOfLastStatusUpdate >= 5000) {
 			this.updateStatus(InstanceStatus.Ok)
 			this.timeOfLastStatusUpdate = Date.now()
@@ -1068,6 +1077,28 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 
 	messagesUpdated = (statusJSONObject: StatusUpdateJSON) => {
 		this.log('debug', 'messagesUpdated: ' + JSON.stringify(statusJSONObject.data))
+
+		// Store message data in cache
+		this.propresenterStateStore.proMessages = statusJSONObject.data.map(
+			(message: ProMessage) => ({ ...message, varid: message.id.uuid.replaceAll('-', '') })
+		)
+		// Set token types in cache (mostly for type discrimination)
+		for (const message of this.propresenterStateStore.proMessages) {
+			for (const token of message.tokens) {
+				switch (true) {
+					case (Object.keys(token).includes('text')):
+						token.type = 'text'
+						break;
+					case (Object.keys(token).includes('clock')):
+						token.type = 'clock'
+						break;
+					case (Object.keys(token).includes('timer')):
+						token.type = 'timer'
+						break;
+				}
+			}
+		}
+
 		// Create a list of messages in the dropdown choices format  { id: string, label: string}
 		this.propresenterStateStore.messageChoices = statusJSONObject.data.map(
 			(message: { id: { uuid: string; name: string } }) => ({ id: message.id.uuid, label: message.id.name })
@@ -1075,20 +1106,19 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 
 		// Update the list of dynamically created text inputs for all message tokens...
 		let newMessageTokenInputs: CompanionInputFieldTextInput[] = []
-		for (const message of statusJSONObject.data as ProMessage[]) {
-			const messageUUID: string = message.id.uuid
+		for (const message of this.propresenterStateStore.proMessages) {
 			for (const messageToken of message.tokens) {
 				// The ID of a token field will contain 3 chars to designate the token type.
 				let messageTokenTypeCode: string = '???' // Default is unknown: '???'.
 				// Update to 'txt' for text tokens and 'tmr' for timer tokens.
-				if (messageToken.text) messageTokenTypeCode = 'txt'
-				else if (messageToken.timer) messageTokenTypeCode = 'tmr'
+				if (Object.keys(messageToken).includes('text')) messageTokenTypeCode = 'txt'
+				else if (Object.keys(messageToken).includes('timer')) messageTokenTypeCode = 'tmr'
 
 				newMessageTokenInputs.push({
 					type: 'textinput',
 					label: messageToken.name,
-					id: messageUUID + '__' + messageTokenTypeCode + '__' + messageToken.name, // "Parent" message UUID __ 3 Char type __ TokenName
-					isVisibleData: messageUUID,
+					id: message.id.uuid + '__' + messageTokenTypeCode + '__' + messageToken.name, // "Parent" message UUID __ 3 Char type __ TokenName
+					isVisibleData: message.id.uuid,
 					isVisible: (options, isVisibleData) => {
 						return (
 							(options.message_id_dropdown as string) == isVisibleData &&
@@ -1102,8 +1132,29 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		// Update new tokens stored in local cache (initActions will use these to build Message action that includes these tokens)
 		this.propresenterStateStore.messageTokenInputs = newMessageTokenInputs
 
-		// Update Actions (this is rate limited)
+		// Update the dynamic message variables
+		let newMessageVars = {}
+		for (const message of this.propresenterStateStore.proMessages) {
+			newMessageVars = {
+				...newMessageVars,
+				...{
+					[`message_text_${message.varid}`]: message.message,
+					[`message_displayed_${message.varid}`]: this.parseMessageTokens.call(this, message),
+					[`message_active_${message.varid}`]: message.is_active,
+					[`message_index_${message.varid}`]: message.id.index,
+				},
+			}
+		}
+		SetVariableValues(this, {
+			...newMessageVars,
+		})
+
+		this.checkFeedbacks()
+
+		// Update Actions, Variables, and Feedbacks (all are rate limited)
+		this.initVariables()
 		this.initActions()
+		this.initFeedbacks()
 	}
 
 	transportLayerUpdated = (statusJSONObject: StatusUpdateJSON) => {
@@ -1234,7 +1285,7 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 	}
 
 	initFeedbacks() {
-		// This function is called whenever things like looks, props, timers, and stage screens are updated in ProPresenter (sometimes at each keystroke during a rename)
+		// This function is called whenever things like looks, props, messages, timers, and stage screens are updated in ProPresenter (sometimes at each keystroke during a rename)
 		// It will call setFeedbackDefinitions(GetFeedbacks(this)) to build/refresh ALL feedbacks from scratch....
 		// However, calls to setFeedbackDefinitions(GetFeedbacks(this)) are a little "expensive", and should not be called "too often".
 		// Therefore, this function includes logic to rate-limit (and coalesce) calls to setFeedbackDefinitions(GetFeedbacks(this)) to ensure a gap of at least 2000msec between calls.
@@ -1293,6 +1344,35 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 			this.updateStatus(InstanceStatus.UnknownWarning)
 			this.log('error', `Getting this: ${JSON.stringify(requestResponse)}`)
 		}
+	}
+
+	// TODO: Helper function to update message variables from methods other than 'messagesUpdated'
+
+
+
+	// Replaces {token name} placeholders in ProMessages with actual values (for displayed text variable(s))
+	parseMessageTokens(messageData: ProMessage): string {
+		let messageText = messageData.message;
+		const matchedTokens = [...messageText.matchAll(/{(.*?)}/g)] // Returns 2d array: [ [ "{1st token name}", "1st token name" ], ...]
+
+		for (const token of matchedTokens) {
+			const storedToken = messageData.tokens.find( (t) => t.name === token[1])
+			if (!storedToken) continue;
+			switch (storedToken.type) {
+				case 'text':
+					messageText.replace(token[0], storedToken.text.text)
+					break;
+				case 'clock':
+					const clock = new Date(this.propresenterStateStore.systemTime).toLocaleString() // Just using this for now. Will implement the format from the token later.
+					messageText.replace(token[0], clock)
+					break;
+				case 'timer':
+					// This one will take awhile
+					// messageText.replace(token[0], '')
+					break;
+			}
+		}
+		return messageText;
 	}
 }
 

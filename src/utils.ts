@@ -39,6 +39,7 @@ export interface Options {
 	message_operation: EnforceDefault<CompanionInputFieldDropdown, string>
 	message_id_text: EnforceDefault<CompanionInputFieldTextInput, string>
 	message_id_dropdown: EnforceDefault<CompanionInputFieldDropdown, string>
+	message_token_id_dropdown: EnforceDefault<CompanionInputFieldDropdown, string>
 	prop_operation: EnforceDefault<CompanionInputFieldDropdown, string>
 	prop_id_text: EnforceDefault<CompanionInputFieldTextInput, string>
 	prop_id_dropdown: EnforceDefault<CompanionInputFieldDropdown, string>
@@ -418,14 +419,25 @@ export const options: Options = {
 		default: '',
 		useVariables: true,
 	},
+	message_id_dropdown: {
+		type: 'dropdown',
+		label: 'Message',
+		tooltip: 'Choose an existing Message\nOr manually specify via text/variable',
+		id: 'message_id_dropdown',
+		choices: [{ id: 'manually_specify_messageid', label: 'Manually Specify Message ID Below' }],
+		default: '',
+	},
 	message_operation: {
 		type: 'dropdown',
 		label: 'Message: Operation',
-		tooltip: 'Choose an operation to perform on a specifically identified message',
+		tooltip: 'Choose an operation to perform on a specific message',
 		id: 'message_operation',
 		choices: [
 			{ id: 'show', label: 'Show' },
 			{ id: 'hide', label: 'Hide' },
+			{ id: 'toggle', label: 'Toggle' },
+			{ id: 'edit', label: 'Edit Text' },
+			// { id: 'token', label: 'Edit Token(s) (Text or Timer)'}  - dynamically added, here for reference/reminder
 		],
 		default: 'show',
 	},
@@ -438,12 +450,13 @@ export const options: Options = {
 		default: 'TODO: not yet implemented',
 		useVariables: true,
 	},
-	message_id_dropdown: {
+	message_token_id_dropdown: {
 		type: 'dropdown',
-		label: 'Message',
-		tooltip: 'Choose an existing Message\nOr manually specify via text/variable',
-		id: 'message_id_dropdown',
-		choices: [{ id: 'manually_specify_messageid', label: 'Manually Specify Message ID Below' }],
+		label: 'Token',
+		tooltip: 'Choose an existing to modify',
+		id: 'message_token_id_dropdown',
+		isVisible: (options) => options.message_operation == 'token',
+		choices: [],
 		default: '',
 	},
 	prop_operation: {
@@ -922,8 +935,41 @@ export type StageScreenWithLayout = {
 	layout_name: string
 	layout_index: number
 }
-export type ProMessageToken = { name: string; text?: { text: string }; timer?: { id: ProID; allows_overrun: boolean } } //TODO: complete this type for all timer properties (if/when messages action is updated to support timers)
-export type ProMessage = { id: ProID; tokens: ProMessageToken[] }
+
+type ProMessageTokenTypes = 'text' | 'clock' | 'timer'
+type ProMessageToken<T extends ProMessageTokenTypes> = {
+	name: string
+	uuid: string
+	type: T
+}
+interface ProMessageTokenText extends ProMessageToken<'text'> { text: { text: string } }
+interface ProMessageTokenClock extends ProMessageToken<'clock'> {
+	clock: {
+		date: string
+		time: string
+		is_24_hours: boolean
+	}
+}
+interface ProMessageTokenTimer extends ProMessageToken<'timer'> {
+	timer: {
+		id: ProID
+		format: {
+			hour: string
+			minute: string
+			second: string
+			millisecond: string
+		}
+	}
+}
+
+export interface ProMessage {
+	id: ProID
+	varid: string
+	message: string
+	tokens: (ProMessageTokenText | ProMessageTokenClock | ProMessageTokenTimer)[] | []
+	is_active: boolean
+}
+
 export type ProLayersStatus = {
 	video_input: boolean
 	media: boolean
@@ -943,7 +989,7 @@ export type ProMacro = {
 	image_type: string
 }
 
-export type ProPresentationArrangement = {id: ProID; groups: string[]}
+export type ProPresentationArrangement = { id: ProID; groups: string[] }
 
 export type ProPresenterStateStore = {
 	proTransportLayersStatus: ProTransportLayersStatus
@@ -951,6 +997,7 @@ export type ProPresenterStateStore = {
 	proScreensStatus: ProScreensStatus
 	proGroups: ProGroup[]
 	proTimers: ProTimer[]
+	proMessages: ProMessage[]
 	proProps: ProProp[]
 	proMacros: ProMacro[]
 	stageScreensWithLayout: StageScreenWithLayout[]
@@ -966,6 +1013,7 @@ export type ProPresenterStateStore = {
 	clearGroupChoices: DropdownChoice[]
 	activeLookID: ProID
 	stageMessage: string
+	systemTime: number
 }
 
 // Custom function to convert HH:mm:ss or mm:ss to seconds (number). Handles negative timestamps

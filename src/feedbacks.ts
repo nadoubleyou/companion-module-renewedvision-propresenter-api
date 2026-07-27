@@ -445,6 +445,55 @@ export function GetFeedbacks(instance: InstanceBaseExt<DeviceConfig>): Companion
 				return instance.getVariableValue('capture_status') == 'active'
 			},
 		},
+		MessageActive: {
+			name: 'Message Active',
+			type: 'boolean',
+			defaultStyle: {
+				bgcolor: combineRgb(156, 53, 193),
+				color: combineRgb(255, 255, 255),
+			},
+			options: [
+				{
+					id: 'message_id_dropdown',
+					type: 'dropdown',
+					label: 'Message',
+					choices: [{ id: 'manually_specify_messageid', label: 'Manually Specify Message ID Below' }],
+					default: '',
+				},
+				{
+					id: 'message_id_text',
+					type: 'textinput',
+					label: 'Message ID',
+					isVisible: (options) => options.message_id_dropdown == 'manually_specify_messageid',
+					default: '',
+					useVariables: true,
+				},
+			],
+			callback: async (feedback, context) => {
+				let message_id: string = ''
+				if (feedback.options.message_id_dropdown == 'manually_specify_messageid') {
+					message_id = await context.parseVariablesInString(feedback.options.message_id_text as string)
+				} else {
+					message_id = feedback.options.message_id_dropdown as string
+				}
+
+				if (instance.config.exta_debug_logs) {
+					instance.log(
+						'debug',
+						'Message Active Feedback message_id selected = ' + message_id  + ' Feedback: ' + JSON.stringify(feedback)
+					)
+				}
+
+				return (
+					instance.propresenterStateStore.proMessages.find(
+						(proMessage) => 
+							proMessage.id.uuid === message_id ||
+							proMessage.id.name === message_id ||
+							proMessage.id.index === parseInt(message_id)
+					)?.is_active === true
+				)
+			},
+		},
 	}
 
 	// Update look choices with data from propresenterStateStore
@@ -486,6 +535,12 @@ export function GetFeedbacks(instance: InstanceBaseExt<DeviceConfig>): Companion
 		manual_prop_choice as DropdownChoice
 	)
 	propChoicesDropDown.default = propChoicesDropDown.choices[0].id
+
+	// Update message choices with data from propresenterStateStore
+	const messageChoicesDropDown = feedbackDefinitions.MessageActive?.options.find((opt) => opt.id === 'message_id_dropdown') as CompanionInputFieldDropdown // Using .find() in case options get rearranged (again)
+	const manual_message_choice = messageChoicesDropDown.choices.pop() // The last item in the message choices list (after all the current messages list from ProPresenter) is a placeholder, that when selected, allows for manually specifing the Message (in another text input)
+	messageChoicesDropDown.choices = instance.propresenterStateStore.messageChoices.concat(manual_message_choice as DropdownChoice)
+	messageChoicesDropDown.default = messageChoicesDropDown.choices[0].id
 
 	return feedbackDefinitions
 }
