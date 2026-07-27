@@ -480,13 +480,13 @@ export function GetFeedbacks(instance: InstanceBaseExt<DeviceConfig>): Companion
 				if (instance.config.exta_debug_logs) {
 					instance.log(
 						'debug',
-						'Message Active Feedback message_id selected = ' + message_id  + ' Feedback: ' + JSON.stringify(feedback)
+						'Message Active Feedback message_id selected = ' + message_id + ' Feedback: ' + JSON.stringify(feedback)
 					)
 				}
 
 				return (
 					instance.propresenterStateStore.proMessages.find(
-						(proMessage) => 
+						(proMessage) =>
 							proMessage.id.uuid === message_id ||
 							proMessage.id.name === message_id ||
 							proMessage.id.index === parseInt(message_id)
@@ -531,15 +531,17 @@ export function GetFeedbacks(instance: InstanceBaseExt<DeviceConfig>): Companion
 	// Update prop choices with data from propresenterStateStore
 	const propChoicesDropDown = feedbackDefinitions.PropActive?.options[0] as CompanionInputFieldDropdown
 	const manual_prop_choice = propChoicesDropDown.choices.pop() // The last item in the prop choices list (after all the current props list from ProPresenter) is a placeholder, that when selected, allows for manually specifing the Prop (in another text input)
-	propChoicesDropDown.choices = instance.propresenterStateStore.propChoices.concat(
-		manual_prop_choice as DropdownChoice
-	)
+	propChoicesDropDown.choices = instance.propresenterStateStore.propChoices.concat(manual_prop_choice as DropdownChoice)
 	propChoicesDropDown.default = propChoicesDropDown.choices[0].id
 
 	// Update message choices with data from propresenterStateStore
-	const messageChoicesDropDown = feedbackDefinitions.MessageActive?.options.find((opt) => opt.id === 'message_id_dropdown') as CompanionInputFieldDropdown // Using .find() in case options get rearranged (again)
+	const messageChoicesDropDown = feedbackDefinitions.MessageActive?.options.find(
+		(opt) => opt.id === 'message_id_dropdown'
+	) as CompanionInputFieldDropdown // Using .find() in case options get rearranged (again)
 	const manual_message_choice = messageChoicesDropDown.choices.pop() // The last item in the message choices list (after all the current messages list from ProPresenter) is a placeholder, that when selected, allows for manually specifing the Message (in another text input)
-	messageChoicesDropDown.choices = instance.propresenterStateStore.messageChoices.concat(manual_message_choice as DropdownChoice)
+	messageChoicesDropDown.choices = instance.propresenterStateStore.messageChoices.concat(
+		manual_message_choice as DropdownChoice
+	)
 	messageChoicesDropDown.default = messageChoicesDropDown.choices[0].id
 
 	return feedbackDefinitions

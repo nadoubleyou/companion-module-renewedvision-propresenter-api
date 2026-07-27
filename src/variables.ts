@@ -266,20 +266,20 @@ export function GetVariableDefinitions(propresenterStateStore: ProPresenterState
 		variables.push(
 			{
 				name: `Message '${proMessage.id.name}' (Text)`,
-				variableId: `message_text_${proMessage.varid}`
+				variableId: `message_text_${proMessage.varid}`,
 			},
 			{
 				name: `Message '${proMessage.id.name}' (Displayed Text)`,
-				variableId: `message_displayed_${proMessage.varid}`
+				variableId: `message_displayed_${proMessage.varid}`,
 			},
 			{
 				name: `Message '${proMessage.id.name}' (Active)`,
-				variableId: `message_active_${proMessage.varid}`
+				variableId: `message_active_${proMessage.varid}`,
 			},
 			{
 				name: `Message '${proMessage.id.name}' (Index)`,
-				variableId: `message_index_${proMessage.varid}`
-			},
+				variableId: `message_index_${proMessage.varid}`,
+			}
 		)
 	}
 	// Get Timer variable definitions from module cache of timers state

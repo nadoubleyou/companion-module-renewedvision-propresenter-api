@@ -381,7 +381,12 @@ export function GetActions(instance: InstanceBaseExt<DeviceConfig>): CompanionAc
 		[ActionId.messageOperation]: {
 			name: 'Message: Operation',
 			description: 'Perform an operation on the specified message',
-			options: [options.message_id_dropdown, options.message_id_text, options.message_operation, options.message_token_id_dropdown],
+			options: [
+				options.message_id_dropdown,
+				options.message_id_text,
+				options.message_operation,
+				options.message_token_id_dropdown,
+			],
 			callback: async (actionEvent) => {
 				// user can either choose a message from the dropdown, or choose to manaully enter a message ID as text (in a separate input that supports variables)
 				let message_id: string = ''
@@ -1217,7 +1222,9 @@ export function GetActions(instance: InstanceBaseExt<DeviceConfig>): CompanionAc
 	stageScreenLayoutChoicesDropDown.default = stageScreenLayoutChoicesDropDown.choices[0].id
 
 	// Update message choices with data from propresenterStateStore
-	const messageChoicesDropDown = actions[ActionId.messageOperation]?.options.find((opt) => opt.id === 'message_id_dropdown') as CompanionInputFieldDropdown
+	const messageChoicesDropDown = actions[ActionId.messageOperation]?.options.find(
+		(opt) => opt.id === 'message_id_dropdown'
+	) as CompanionInputFieldDropdown
 	const manual_message_choice = messageChoicesDropDown.choices.pop() // The last item in the message choices list (after all the current messages list from ProPresenter) is a placeholder, that when selected, allows for manually specifing the message (in another text input)
 	messageChoicesDropDown.choices = instance.propresenterStateStore.messageChoices.concat(
 		manual_message_choice as DropdownChoice

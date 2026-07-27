@@ -942,7 +942,9 @@ type ProMessageToken<T extends ProMessageTokenTypes> = {
 	uuid: string
 	type: T
 }
-interface ProMessageTokenText extends ProMessageToken<'text'> { text: { text: string } }
+interface ProMessageTokenText extends ProMessageToken<'text'> {
+	text: { text: string }
+}
 interface ProMessageTokenClock extends ProMessageToken<'clock'> {
 	clock: {
 		date: string

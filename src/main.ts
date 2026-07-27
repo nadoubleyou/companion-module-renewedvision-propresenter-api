@@ -6,7 +6,13 @@ import { DeviceConfig, GetConfigFields } from './config'
 import { GetPresets } from './presets'
 import { ProPresenter, StatusUpdateJSON, RequestAndResponseJSONValue } from 'renewedvision-propresenter'
 import { GetVariableDefinitions, ResetVariablesFromLocalCache, SetVariableValues } from './variables' // This modules uses SetVariableValues(this, CompanionVariableValues) function as an override for ModuleInstance.setVariableValues() that must be used in order to capture and cache all variable values (which are later used to reset variable values when we add new vars by re-defining all vars)
-import { ProPresenterStateStore, ProMessage, timestampToSeconds, secondsToTimestamp, ProPresentationArrangement } from './utils'
+import {
+	ProPresenterStateStore,
+	ProMessage,
+	timestampToSeconds,
+	secondsToTimestamp,
+	ProPresentationArrangement,
+} from './utils'
 import { GetFeedbacks } from './feedbacks'
 import { Input } from '@julusian/midi'
 
@@ -52,7 +58,7 @@ const emptyPropresenterStateStore: ProPresenterStateStore = {
 		index: -1,
 	},
 	stageMessage: '',
-	systemTime: 0
+	systemTime: 0,
 }
 
 class ModuleInstance extends InstanceBase<DeviceConfig> {
@@ -118,11 +124,10 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		// page = channel + config.midi_base_page
 		// row = note
 		// column = velocity
-		
-		// Note: NoteOn with velocity = 0 is interpreted/sent as Note Off (and when sent from Pro it seems to be sent with non-zero velocity).  
+
+		// Note: NoteOn with velocity = 0 is interpreted/sent as Note Off (and when sent from Pro it seems to be sent with non-zero velocity).
 		// Therefore, this module will use a workaround where any NoteOff message will set the midiMessageVelocity to 0 to allow ProPresenter users a simple way to press buttons in Column 0 - while channel and note are still mapped to page and row.
-		if (!midiMessageIsNoteon)
-			midiMessageVelocity = 0
+		if (!midiMessageIsNoteon) midiMessageVelocity = 0
 
 		const buttonPressURL = `http://127.0.0.1:${this.config.companion_port}/api/location/${
 			midiMessageChannel + this.config.midi_base_page
@@ -190,8 +195,7 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		this.log('info', 'Module Config: ' + JSON.stringify(config))
 
 		// Ensure midi_base_page is at least 1 - As older module versions without this config will default to 0.
-		if (!config.midi_base_page || config.midi_base_page <= 0)
-			config.midi_base_page = 1
+		if (!config.midi_base_page || config.midi_base_page <= 0) config.midi_base_page = 1
 
 		this.config = config
 
@@ -450,8 +454,9 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 				}
 
 				// Get Audio layer transport status
-				const transportAudioLayerStatus: RequestAndResponseJSONValue =
-					await this.ProPresenter.transportLayerCurrent('audio')
+				const transportAudioLayerStatus: RequestAndResponseJSONValue = await this.ProPresenter.transportLayerCurrent(
+					'audio'
+				)
 				// If we got an ok response, Construct a statusJSONObject and call the callback for transportLayerUpdated()
 				if (transportAudioLayerStatus.ok) {
 					const transportAudioLayerStatusJSONObject: StatusUpdateJSON = {
@@ -528,11 +533,10 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 	// We get the system time sent every second from ProPresenter there is a live/working status connection.
 	// Automatically update the module status to "OK" - but wait 5 seconds to give a bit more time for previous action errors to get user attention
 	systemTimeUpdated = (statusJSONObject: StatusUpdateJSON) => {
-		this.propresenterStateStore.systemTime = statusJSONObject.data  // Used for "System Clock" tokens in messages in case the ProPresenter machine has a different time set.
+		this.propresenterStateStore.systemTime = statusJSONObject.data // Used for "System Clock" tokens in messages in case the ProPresenter machine has a different time set.
 		// Update any 'System Clock' message tokens
 		for (const message of this.propresenterStateStore.proMessages) {
 			for (const token of message.tokens) {
-
 			}
 		}
 		if (Date.now() - this.timeOfLastStatusUpdate >= 5000) {
@@ -671,7 +675,11 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 			// ProPresenter can return a null presentation_index when no presentation is active
 			SetVariableValues(this, {
 				active_presentation_slide_index: statusJSONObject.data.presentation_index?.index,
-				active_presentation_slides_remaining: Math.floor((this.getVariableValue('active_presentation_slides_count') as number) - statusJSONObject.data.presentation_index?.index - 1),
+				active_presentation_slides_remaining: Math.floor(
+					(this.getVariableValue('active_presentation_slides_count') as number) -
+						statusJSONObject.data.presentation_index?.index -
+						1
+				),
 				// This status update includes the name and uuid of the presentation - so we can update these variables too
 				active_presentation_name: statusJSONObject.data.presentation_index?.presentation_id?.name,
 				active_presentation_uuid: statusJSONObject.data.presentation_index?.presentation_id?.uuid,
@@ -697,7 +705,7 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		})
 	}
 
-	activePresentationUpdated = async (statusJSONObject: StatusUpdateJSON) =>  {
+	activePresentationUpdated = async (statusJSONObject: StatusUpdateJSON) => {
 		this.log('debug', 'activePresentationUpdated: ' + JSON.stringify(statusJSONObject))
 		if (statusJSONObject.data.presentation) {
 			// ProPresenter can return a null presentation when no presentation is active
@@ -719,54 +727,56 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 				this.log('debug', 'Polled activePlaylist: ' + JSON.stringify(activePlaylistResponse.data))
 				let totalSlides = 0
 
-			// Extract required info to determine any playlist arrangement that may be applied
-			const presentation = statusJSONObject.data.presentation
-			const playlistItem = activePlaylistResponse.data.presentation?.playlist_item // May or may not be present in response (for some versions of Pro - esp with PCO playlists)
-			const arrangementUuid = playlistItem?.presentation_info?.arrangement_uuid // May or may not be present in response (for some versions of Pro)
+				// Extract required info to determine any playlist arrangement that may be applied
+				const presentation = statusJSONObject.data.presentation
+				const playlistItem = activePlaylistResponse.data.presentation?.playlist_item // May or may not be present in response (for some versions of Pro - esp with PCO playlists)
+				const arrangementUuid = playlistItem?.presentation_info?.arrangement_uuid // May or may not be present in response (for some versions of Pro)
 
-			// Try to resolve a custom arrangement from the playlist item.
-			// Any missing link in the chain of required objects to determine a playlist arrangement will be logged and will leave currentArrangement undefined so that we default to Master arrangement.
-			let currentArrangement: ProPresentationArrangement | undefined
-			if (!playlistItem) {
-				this.log('debug', 'No playlist_item in active playlist response. Using Master arrangement.')
-			} else if (!playlistItem.presentation_info) {
-				this.log('debug', 'playlist_item has no presentation_info. Using Master arrangement.')
-			} else if (!arrangementUuid) {
-				this.log('debug', 'No arrangement_uuid in presentation_info - Using Master arrangement.')
-			} else {
-				currentArrangement = presentation.arrangements.find(
-					(arrangement: ProPresentationArrangement) => arrangement.id.uuid == arrangementUuid
-				)
-				if (!currentArrangement) {
-					this.log('debug', 'Arrangement ' + arrangementUuid + ' not found in presentation arrangements. Using Master arrangement')
-				} else if (currentArrangement.groups.length == 0) {
-					// Workaround: Pro 21.3.1 on Windows reports the master arrangement as an arrangement with no groups.
-					this.log('debug', 'Arrangement ' + arrangementUuid + ' has zero groups. Assuming Master arrangement')
-					currentArrangement = undefined
-				}
-			}
-
-			if (currentArrangement) {
-				for (const groupUuid of currentArrangement.groups) {
-					const group = presentation.groups.find((g: any) => g.uuid == groupUuid)
-					if (group) {
-						totalSlides += group.slides.length
-					} else {
-						this.log('debug', 'Group ' + groupUuid + ' from arrangement not found in presentation groups')
+				// Try to resolve a custom arrangement from the playlist item.
+				// Any missing link in the chain of required objects to determine a playlist arrangement will be logged and will leave currentArrangement undefined so that we default to Master arrangement.
+				let currentArrangement: ProPresentationArrangement | undefined
+				if (!playlistItem) {
+					this.log('debug', 'No playlist_item in active playlist response. Using Master arrangement.')
+				} else if (!playlistItem.presentation_info) {
+					this.log('debug', 'playlist_item has no presentation_info. Using Master arrangement.')
+				} else if (!arrangementUuid) {
+					this.log('debug', 'No arrangement_uuid in presentation_info - Using Master arrangement.')
+				} else {
+					currentArrangement = presentation.arrangements.find(
+						(arrangement: ProPresentationArrangement) => arrangement.id.uuid == arrangementUuid
+					)
+					if (!currentArrangement) {
+						this.log(
+							'debug',
+							'Arrangement ' + arrangementUuid + ' not found in presentation arrangements. Using Master arrangement'
+						)
+					} else if (currentArrangement.groups.length == 0) {
+						// Workaround: Pro 21.3.1 on Windows reports the master arrangement as an arrangement with no groups.
+						this.log('debug', 'Arrangement ' + arrangementUuid + ' has zero groups. Assuming Master arrangement')
+						currentArrangement = undefined
 					}
 				}
-			} else {
-				// Simply count all slides in all groups for slide count of master arrangement
-				for (const group of presentation.groups) {
-					totalSlides += group.slides.length
+
+				if (currentArrangement) {
+					for (const groupUuid of currentArrangement.groups) {
+						const group = presentation.groups.find((g: any) => g.uuid == groupUuid)
+						if (group) {
+							totalSlides += group.slides.length
+						} else {
+							this.log('debug', 'Group ' + groupUuid + ' from arrangement not found in presentation groups')
+						}
+					}
+				} else {
+					// Simply count all slides in all groups for slide count of master arrangement
+					for (const group of presentation.groups) {
+						totalSlides += group.slides.length
+					}
 				}
-			}
 
 				SetVariableValues(this, {
 					active_presentation_slides_count: totalSlides,
 				})
 			}
-			
 		} else {
 			SetVariableValues(this, {
 				active_presentation_index: '', // Note that this seems to return invalid indexes. Keeping it here for the future, in case it becomes useful in a future version of ProPresenter
@@ -1079,22 +1089,23 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		this.log('debug', 'messagesUpdated: ' + JSON.stringify(statusJSONObject.data))
 
 		// Store message data in cache
-		this.propresenterStateStore.proMessages = statusJSONObject.data.map(
-			(message: ProMessage) => ({ ...message, varid: message.id.uuid.replaceAll('-', '') })
-		)
+		this.propresenterStateStore.proMessages = statusJSONObject.data.map((message: ProMessage) => ({
+			...message,
+			varid: message.id.uuid.replaceAll('-', ''),
+		}))
 		// Set token types in cache (mostly for type discrimination)
 		for (const message of this.propresenterStateStore.proMessages) {
 			for (const token of message.tokens) {
 				switch (true) {
-					case (Object.keys(token).includes('text')):
+					case Object.keys(token).includes('text'):
 						token.type = 'text'
-						break;
-					case (Object.keys(token).includes('clock')):
+						break
+					case Object.keys(token).includes('clock'):
 						token.type = 'clock'
-						break;
-					case (Object.keys(token).includes('timer')):
+						break
+					case Object.keys(token).includes('timer'):
 						token.type = 'timer'
-						break;
+						break
 				}
 			}
 		}
@@ -1348,31 +1359,29 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 
 	// TODO: Helper function to update message variables from methods other than 'messagesUpdated'
 
-
-
 	// Replaces {token name} placeholders in ProMessages with actual values (for displayed text variable(s))
 	parseMessageTokens(messageData: ProMessage): string {
-		let messageText = messageData.message;
+		let messageText = messageData.message
 		const matchedTokens = [...messageText.matchAll(/{(.*?)}/g)] // Returns 2d array: [ [ "{1st token name}", "1st token name" ], ...]
 
 		for (const token of matchedTokens) {
-			const storedToken = messageData.tokens.find( (t) => t.name === token[1])
-			if (!storedToken) continue;
+			const storedToken = messageData.tokens.find((t) => t.name === token[1])
+			if (!storedToken) continue
 			switch (storedToken.type) {
 				case 'text':
 					messageText.replace(token[0], storedToken.text.text)
-					break;
+					break
 				case 'clock':
 					const clock = new Date(this.propresenterStateStore.systemTime).toLocaleString() // Just using this for now. Will implement the format from the token later.
 					messageText.replace(token[0], clock)
-					break;
+					break
 				case 'timer':
 					// This one will take awhile
 					// messageText.replace(token[0], '')
-					break;
+					break
 			}
 		}
-		return messageText;
+		return messageText
 	}
 }
 
