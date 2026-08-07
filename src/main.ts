@@ -6,13 +6,14 @@ import { DeviceConfig, GetConfigFields } from './config'
 import { GetPresets } from './presets'
 import { ProPresenter, StatusUpdateJSON, RequestAndResponseJSONValue } from 'renewedvision-propresenter'
 import { GetVariableDefinitions, ResetVariablesFromLocalCache, SetVariableValues } from './variables' // This modules uses SetVariableValues(this, CompanionVariableValues) function as an override for ModuleInstance.setVariableValues() that must be used in order to capture and cache all variable values (which are later used to reset variable values when we add new vars by re-defining all vars)
-import {
+import type {
 	ProPresenterStateStore,
 	ProMessage,
-	timestampToSeconds,
-	secondsToTimestamp,
+	ProMessageToken,
+	ProMessageTokenText,
 	ProPresentationArrangement,
 } from './utils'
+import { timestampToSeconds, secondsToTimestamp } from './utils'
 import { GetFeedbacks } from './feedbacks'
 import { Input } from '@julusian/midi'
 
@@ -534,11 +535,6 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 	// Automatically update the module status to "OK" - but wait 5 seconds to give a bit more time for previous action errors to get user attention
 	systemTimeUpdated = (statusJSONObject: StatusUpdateJSON) => {
 		this.propresenterStateStore.systemTime = statusJSONObject.data // Used for "System Clock" tokens in messages in case the ProPresenter machine has a different time set.
-		// Update any 'System Clock' message tokens
-		for (const message of this.propresenterStateStore.proMessages) {
-			for (const token of message.tokens) {
-			}
-		}
 		if (Date.now() - this.timeOfLastStatusUpdate >= 5000) {
 			this.updateStatus(InstanceStatus.Ok)
 			this.timeOfLastStatusUpdate = Date.now()
@@ -546,6 +542,22 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		if (this.config.exta_debug_logs) {
 			this.log('debug', 'System time: ' + statusJSONObject.data)
 		}
+		// Check for active messages with a "System Clock" token to update.
+		const activeMessages = this.propresenterStateStore.proMessages.filter( (message) => message.is_active )
+		if (activeMessages.length && this.propresenterStateStore.systemTime) {
+			let newVarValues = {}
+			for (const message of activeMessages) {
+				if (message.tokens.some( (token) => token.type === 'clock')) {
+					newVarValues = {
+						...newVarValues,
+						[`message_${message.varid}_displayed`]: this.parseMessageTokens(message),
+					}
+				}
+			}
+			if (Object.keys(newVarValues).length) SetVariableValues(this, newVarValues)
+		}
+
+
 	}
 
 	statusSlideUpdated = (statusJSONObject: StatusUpdateJSON) => {
@@ -600,26 +612,35 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 			this.log('debug', 'timersCurrentUpdated: ' + JSON.stringify(statusJSONObject))
 		}
 
-		// Update all the dynamic timer var values (& timers_current_json)
-		let newTimerValues = {}
+		// Update all the dynamic timer var values (& timers_current_json, & active messages with timers)
+		let newVarValues = {}
 		for (const timercurrent of statusJSONObject.data) {
-			newTimerValues = {
-				...newTimerValues,
-				...{
-					['timer_' + timercurrent.id.uuid.replace(/-/g, '')]: timercurrent.time,
-					['timer_' + timercurrent.id.uuid.replace(/-/g, '') + '_seconds']: timestampToSeconds(timercurrent.time),
-					['timer_' + timercurrent.id.uuid.replace(/-/g, '') + '_custom']: secondsToTimestamp(
-						timestampToSeconds(timercurrent.time),
-						this.config.custom_timer_format_string
-					),
-					['timer_' + timercurrent.id.uuid.replace(/-/g, '') + '_state']: timercurrent.state,
-				},
+			newVarValues = {
+				...newVarValues,
+				['timer_' + timercurrent.id.uuid.replace(/-/g, '')]: timercurrent.time,
+				['timer_' + timercurrent.id.uuid.replace(/-/g, '') + '_seconds']: timestampToSeconds(timercurrent.time),
+				['timer_' + timercurrent.id.uuid.replace(/-/g, '') + '_custom']: secondsToTimestamp(
+					timestampToSeconds(timercurrent.time),
+					this.config.custom_timer_format_string
+				),
+				['timer_' + timercurrent.id.uuid.replace(/-/g, '') + '_state']: timercurrent.state,
+			}
+		}
+		const activeMessages = this.propresenterStateStore.proMessages.filter( (message) => message.is_active )
+		if (activeMessages.length) {
+			for (const message of activeMessages) {
+				if (message.tokens.some( (token) => token.type === 'timer')) {
+					newVarValues = {
+						...newVarValues,
+						[`message_${message.varid}_displayed`]: this.parseMessageTokens(message),
+					}
+				}
 			}
 		}
 		SetVariableValues(this, {
 			// timers_current_json is the complete JSON response (so advanced users can use jsonpath() to extract/process what they want)
 			timers_current_json: JSON.stringify(statusJSONObject.data),
-			...newTimerValues,
+			...newVarValues,
 		})
 
 		// Update the .state and .time for each of the defined timers. // TODO: let's build a feedback based on time values - have to perform comparisons etc with hh:mm:ss format - for now, you can manually create this feedback with internal variable checks against timer (seconds) vars
@@ -1091,9 +1112,9 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		// Store message data in cache
 		this.propresenterStateStore.proMessages = statusJSONObject.data.map((message: ProMessage) => ({
 			...message,
-			varid: message.id.uuid.replaceAll('-', ''),
+			varid: `${message.id.name.replace(/\s/g, '_').replace(/[^a-zA-Z0-9-_.]/g, '')}_${message.id.uuid.slice(-6)}` // Using the message name + the last 6 of the UUID should be sufficiently unique
 		}))
-		// Set token types in cache (mostly for type discrimination)
+		// Set token types in cache object (mostly for type discrimination when parsing)
 		for (const message of this.propresenterStateStore.proMessages) {
 			for (const token of message.tokens) {
 				switch (true) {
@@ -1148,12 +1169,18 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		for (const message of this.propresenterStateStore.proMessages) {
 			newMessageVars = {
 				...newMessageVars,
-				...{
-					[`message_text_${message.varid}`]: message.message,
-					[`message_displayed_${message.varid}`]: this.parseMessageTokens.call(this, message),
-					[`message_active_${message.varid}`]: message.is_active,
-					[`message_index_${message.varid}`]: message.id.index,
-				},
+				[`message_${message.varid}_text`]: message.message,
+				[`message_${message.varid}_displayed`]: message.is_active ? this.parseMessageTokens(message) : '',
+				[`message_${message.varid}_active`]: message.is_active,
+				[`message_${message.varid}_index`]: message.id.index,
+			}
+			for (const token of message.tokens) {
+				if (token.type === 'text') {
+					newMessageVars = {
+						...newMessageVars,
+						[`message_${message.varid}_token_${token.name}_text`]: token.text.text
+					}
+				}
 			}
 		}
 		SetVariableValues(this, {
@@ -1357,32 +1384,31 @@ class ModuleInstance extends InstanceBase<DeviceConfig> {
 		}
 	}
 
-	// TODO: Helper function to update message variables from methods other than 'messagesUpdated'
-
-	// Replaces {token name} placeholders in ProMessages with actual values (for displayed text variable(s))
-	parseMessageTokens(messageData: ProMessage): string {
+	// Helper method to parse {token} placeholders and return actual displayed text. 
+	private parseMessageTokens(messageData: ProMessage): string {
 		let messageText = messageData.message
-		const matchedTokens = [...messageText.matchAll(/{(.*?)}/g)] // Returns 2d array: [ [ "{1st token name}", "1st token name" ], ...]
+		if (!messageText.includes('{')) return messageText // No need to continue if there are no tokens (or no message)
+		const matchedTokens = messageText.matchAll(/{(.*?)}/g) // Reminder: the .matchAll() method returns an iterator not an array.
 
 		for (const token of matchedTokens) {
-			const storedToken = messageData.tokens.find((t) => t.name === token[1])
-			if (!storedToken) continue
+			const storedToken = messageData.tokens.find((t) => t.name === token[1]) as ProMessageToken
+			if (!storedToken) continue 
 			switch (storedToken.type) {
 				case 'text':
-					messageText.replace(token[0], storedToken.text.text)
+					messageText = messageText.replace(token[0], (storedToken as ProMessageTokenText).text.text)
 					break
 				case 'clock':
-					const clock = new Date(this.propresenterStateStore.systemTime).toLocaleString() // Just using this for now. Will implement the format from the token later.
-					messageText.replace(token[0], clock)
+					const clock = new Date(this.propresenterStateStore.systemTime*1000).toLocaleString() // Just using this for now. Will implement the format from the token later.
+					messageText = messageText.replace(token[0], clock)
 					break
 				case 'timer':
-					// This one will take awhile
-					// messageText.replace(token[0], '')
+					const timer = this.propresenterStateStore.proTimers.find( (timer) => timer.id.uuid === storedToken.timer.id.uuid)
+					messageText = messageText.replace(token[0], timer?.time ?? 'wut')
 					break
 			}
 		}
 		return messageText
 	}
-}
+} 
 
 runEntrypoint(ModuleInstance, [])

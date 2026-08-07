@@ -265,22 +265,32 @@ export function GetVariableDefinitions(propresenterStateStore: ProPresenterState
 	for (const proMessage of propresenterStateStore.proMessages) {
 		variables.push(
 			{
-				name: `Message '${proMessage.id.name}' (Text)`,
-				variableId: `message_text_${proMessage.varid}`,
+				name: `Message "${proMessage.id.name}": Text`,
+				variableId: `message_${proMessage.varid}_text`,
 			},
 			{
-				name: `Message '${proMessage.id.name}' (Displayed Text)`,
-				variableId: `message_displayed_${proMessage.varid}`,
+				name: `Message "${proMessage.id.name}": Active Text`,
+				variableId: `message_${proMessage.varid}_displayed`,
 			},
 			{
-				name: `Message '${proMessage.id.name}' (Active)`,
-				variableId: `message_active_${proMessage.varid}`,
+				name: `Message "${proMessage.id.name}": Is Active`,
+				variableId: `message_${proMessage.varid}_active`,
 			},
 			{
-				name: `Message '${proMessage.id.name}' (Index)`,
-				variableId: `message_index_${proMessage.varid}`,
+				name: `Message "${proMessage.id.name}": Index`,
+				variableId: `message_${proMessage.varid}_index`,
 			}
 		)
+		for (const token of proMessage.tokens) {
+			if (token.type === 'text') {
+				variables.push(
+					{
+						name: `Message "${proMessage.id.name}" Token "${token.name}": Text`,
+						variableId: `message_${proMessage.varid}_token_${token.name}_text`,
+					}
+				)
+			}
+		}
 	}
 	// Get Timer variable definitions from module cache of timers state
 	for (const proTimer of propresenterStateStore.proTimers) {

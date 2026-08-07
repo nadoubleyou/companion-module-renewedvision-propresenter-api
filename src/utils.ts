@@ -437,7 +437,7 @@ export const options: Options = {
 			{ id: 'hide', label: 'Hide' },
 			{ id: 'toggle', label: 'Toggle' },
 			{ id: 'edit', label: 'Edit Text' },
-			// { id: 'token', label: 'Edit Token(s) (Text or Timer)'}  - dynamically added, here for reference/reminder
+			// { id: 'token', label: 'Edit Token'}  - dynamically added, here for reference/reminder
 		],
 		default: 'show',
 	},
@@ -453,7 +453,7 @@ export const options: Options = {
 	message_token_id_dropdown: {
 		type: 'dropdown',
 		label: 'Token',
-		tooltip: 'Choose an existing to modify',
+		tooltip: 'Choose a token to modify',
 		id: 'message_token_id_dropdown',
 		isVisible: (options) => options.message_operation == 'token',
 		choices: [],
@@ -936,23 +936,24 @@ export type StageScreenWithLayout = {
 	layout_index: number
 }
 
-type ProMessageTokenTypes = 'text' | 'clock' | 'timer'
-type ProMessageToken<T extends ProMessageTokenTypes> = {
+export type ProMessageTokenType = 'text' | 'clock' | 'timer'
+export type ProMessageTokenBase<T extends ProMessageTokenType> = {
 	name: string
 	uuid: string
 	type: T
+	 
 }
-interface ProMessageTokenText extends ProMessageToken<'text'> {
+export interface ProMessageTokenText extends ProMessageTokenBase<'text'> {
 	text: { text: string }
 }
-interface ProMessageTokenClock extends ProMessageToken<'clock'> {
+export interface ProMessageTokenClock extends ProMessageTokenBase<'clock'> {
 	clock: {
 		date: string
 		time: string
 		is_24_hours: boolean
 	}
 }
-interface ProMessageTokenTimer extends ProMessageToken<'timer'> {
+export interface ProMessageTokenTimer extends ProMessageTokenBase<'timer'> {
 	timer: {
 		id: ProID
 		format: {
@@ -964,11 +965,13 @@ interface ProMessageTokenTimer extends ProMessageToken<'timer'> {
 	}
 }
 
+export type ProMessageToken = ProMessageTokenText | ProMessageTokenClock | ProMessageTokenTimer
+
 export interface ProMessage {
 	id: ProID
 	varid: string
 	message: string
-	tokens: (ProMessageTokenText | ProMessageTokenClock | ProMessageTokenTimer)[] | []
+	tokens: ProMessageToken[] | []
 	is_active: boolean
 }
 

@@ -380,7 +380,7 @@ export function GetActions(instance: InstanceBaseExt<DeviceConfig>): CompanionAc
 		// **** MESSAGES ****
 		[ActionId.messageOperation]: {
 			name: 'Message: Operation',
-			description: 'Perform an operation on the specified message',
+			description: 'Perform an operation on a specific message',
 			options: [
 				options.message_id_dropdown,
 				options.message_id_text,
@@ -433,6 +433,8 @@ export function GetActions(instance: InstanceBaseExt<DeviceConfig>): CompanionAc
 					case 'hide':
 						await instance.ProPresenter.messageIdClear(message_id)
 						break
+					case 'toggle':
+						
 					default:
 						instance.log('debug', 'Invalid message_operation ' + actionEvent.options.message_operation)
 				}
